@@ -14,9 +14,6 @@
 
 ## 🚀 快速开始
 
-### 在线体验
-
-访问 [Aura — 你的动态能量场](https://yourusername.github.io/aura)
 
 ### 本地运行
 
