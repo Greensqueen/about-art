@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Aura — 你的动态能量场</title>
+    <meta name="description" content="一个全屏交互式网页，你的鼠标移动会扰动一片流动的彩色光雾，实时生成你的专属情绪能量场" />
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html, body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #0a0a0f;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .ui-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 100;
+      }
+      .mood-selector {
+        position: absolute;
+        bottom: 40px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        gap: 16px;
+      }
+      .mood-btn {
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: rgba(0, 0, 0, 0.2);
+        cursor: pointer;
+        pointer-events: auto;
+        transition: all 0.3s ease;
+        opacity: 0.4;
+        backdrop-filter: blur(8px);
+      }
+      .mood-btn:hover {
+        opacity: 1;
+        transform: scale(1.1);
+      }
+      .mood-btn.active {
+        opacity: 1;
+        border-color: rgba(255, 255, 255, 0.5);
+        box-shadow: 0 0 20px rgba(255, 255, 255, 0.2);
+      }
+      .hint-text {
+        position: absolute;
+        bottom: 120px;
+        left: 50%;
+        transform: translateX(-50%);
+        color: rgba(255, 255, 255, 0.3);
+        font-size: 13px;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+        pointer-events: none;
+      }
+      .audio-toggle {
+        position: absolute;
+        top: 20px;
+        right: 20px;
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: rgba(0, 0, 0, 0.3);
+        cursor: pointer;
+        pointer-events: auto;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        opacity: 0.4;
+        transition: all 0.3s ease;
+        backdrop-filter: blur(8px);
+      }
+      .audio-toggle:hover {
+        opacity: 1;
+      }
+      .audio-toggle svg {
+        width: 20px;
+        height: 20px;
+        fill: rgba(255, 255, 255, 0.7);
+      }
+      .freeze-overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0);
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.5s ease;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .freeze-overlay.active {
+        opacity: 1;
+        background: rgba(0, 0, 0, 0.1);
+      }
+      .freeze-text {
+        color: rgba(255, 255, 255, 0.8);
+        font-size: 18px;
+        letter-spacing: 4px;
+        text-transform: uppercase;
+        animation: pulse 2s ease-in-out infinite;
+      }
+      @keyframes pulse {
+        0%, 100% { opacity: 0.5; }
+        50% { opacity: 1; }
+      }
+      .loading-screen {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: #0a0a0f;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 1000;
+        transition: opacity 0.5s ease;
+      }
+      .loading-text {
+        color: rgba(255, 255, 255, 0.5);
+        font-size: 16px;
+        letter-spacing: 8px;
+        text-transform: uppercase;
+      }
+    </style>
+    <script type="module" crossorigin src="/assets/index-RMaD4ids.js"></script>
+  </head>
+  <body>
+    <div class="loading-screen" id="loadingScreen">
+      <div class="loading-text">A U R A</div>
+    </div>
+    <canvas id="canvas"></canvas>
+    <div class="ui-overlay">
+      <div class="audio-toggle" id="audioToggle">
+        <svg viewBox="0 0 24 24" id="audioIcon">
+          <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
+        </svg>
+        <svg viewBox="0 0 24 24" id="audioIconMuted" style="display: none;">
+          <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73 4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>
+        </svg>
+      </div>
+      <div class="hint-text" id="hintText">移动鼠标扰动能量场 · 双击定格 · 切换情绪</div>
+      <div class="mood-selector">
+        <button class="mood-btn active" data-mood="serene" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);"></button>
+        <button class="mood-btn" data-mood="fiery" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);"></button>
+        <button class="mood-btn" data-mood="surge" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);"></button>
+        <button class="mood-btn" data-mood="rebirth" style="background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);"></button>
+      </div>
+      <div class="freeze-overlay" id="freezeOverlay">
+        <div class="freeze-text">定格中...</div>
+      </div>
+    </div>
+  </body>
+</html>
