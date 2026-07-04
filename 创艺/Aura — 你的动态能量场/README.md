@@ -2,7 +2,9 @@
 
 一个全屏交互式网页，你的鼠标移动会扰动一片流动的彩色光雾，配合环境音，实时生成你的专属"情绪能量场"。
 
-![Aura Preview](https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=abstract%20colorful%20flowing%20particles%20aurora%20nebula%20dark%20background%20visual%20art&image_size=landscape_16_9)
+<img width="1276" height="731" alt="cf12f72be0b576e1d9261b3aad99c658" src="https://github.com/user-attachments/assets/3fa4cafb-0781-44fc-a3b9-6652d8a2e08e" />
+<img width="1279" height="727" alt="a27ee6596bfdc9a7e6d7dc956c06341a" src="https://github.com/user-attachments/assets/19e47e40-d613-406f-ba88-18dc1a803dfc" />
+
 
 ## ✨ 特色
 
@@ -19,7 +21,7 @@
 
 ```bash
 # 克隆项目
-git clone https://github.com/yourusername/aura.git
+git clone https://github.com/greensqueen/aura.git
 cd aura
 
 # 安装依赖
