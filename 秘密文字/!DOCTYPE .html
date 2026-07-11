@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>System Diagnostics</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Courier New', Courier, monospace;
+        }
+        canvas {
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+            transition: opacity 1s ease, filter 1s ease;
+        }
+        .blur-bg {
+            filter: blur(5px) brightness(0.3);
+        }
+
+        /* 核心容器 */
+        #vault-container {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.9);
+            width: 90%;
+            max-width: 600px;
+            background: rgba(5, 20, 5, 0.95);
+            border: 2px solid #00ff00;
+            box-shadow: 0 0 20px #00ff00;
+            border-radius: 10px;
+            padding: 30px;
+            z-index: 10;
+            opacity: 0;
+            pointer-events: none;
+            transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            color: #00ff00;
+            text-shadow: 0 0 5px rgba(0, 255, 0, 0.5);
+        }
+
+        #vault-container.active {
+            opacity: 1;
+            pointer-events: auto;
+            transform: translate(-50%, -50%) scale(1);
+        }
+
+        h2 {
+            text-align: center;
+            margin-bottom: 20px;
+            letter-spacing: 2px;
+            border-bottom: 1px dashed #00ff00;
+            padding-bottom: 10px;
+        }
+
+        /* 密码验证界面 */
+        #auth-gate {
+            text-align: center;
+            padding: 20px 0;
+        }
+        .crypto-input {
+            width: 80%;
+            background: rgba(0, 0, 0, 0.8);
+            border: 1px solid #00ff00;
+            color: #00ff00;
+            padding: 10px 15px;
+            font-size: 18px;
+            text-align: center;
+            letter-spacing: 3px;
+            outline: none;
+            margin-bottom: 20px;
+            font-family: monospace;
+        }
+        
+        /* 错误闪烁动画 */
+        @keyframes error-blink {
+            0%, 100% { border-color: #ff0000; box-shadow: 0 0 20px #ff0000; color: #ff0000; }
+            50% { border-color: #550000; box-shadow: 0 0 5px #550000; color: #550000; }
+        }
+        .auth-error {
+            animation: error-blink 0.5s ease 3;
+        }
+
+        /* 日记内容界面（初始隐藏） */
+        #diary-content {
+            display: none;
+        }
+
+        textarea {
+            width: 100%;
+            height: 200px;
+            background: rgba(0, 0, 0, 0.7);
+            border: 1px solid #00ff00;
+            border-radius: 5px;
+            color: #00ff00;
+            padding: 15px;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 16px;
+            resize: none;
+            outline: none;
+            margin-bottom: 20px;
+            box-shadow: inset 0 0 10px rgba(0, 255, 0, 0.2);
+        }
+
+        .btn-group {
+            display: flex;
+            justify-content: space-between;
+            gap: 15px;
+        }
+
+        button {
+            flex: 1;
+            background: transparent;
+            border: 1px solid #00ff00;
+            color: #00ff00;
+            padding: 12px;
+            font-size: 14px;
+            cursor: pointer;
+            border-radius: 5px;
+            font-family: 'Courier New', Courier, monospace;
+            font-weight: bold;
+            transition: all 0.3s ease;
+        }
+
+        button:hover {
+            background: #00ff00;
+            color: #000;
+            box-shadow: 0 0 15px #00ff00;
+        }
+
+        #status-msg {
+            text-align: center;
+            margin-top: 15px;
+            font-size: 12px;
+            height: 15px;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="canvas"></canvas>
+
+    <div id="vault-container">
+        <h2>SECURE DATA VAULT v2.0</h2>
+        
+        <!-- 界面1：密码锁 -->
+        <div id="auth-gate">
+            <p style="margin-bottom: 15px;">>> 身份验证：请输入密钥解锁舱门</p>
+            <input type="password" id="password-field" class="crypto-input" placeholder="ENTER ACCESS CODE" autofocus>
+            <div class="btn-group" style="width: 80%; margin: 0 auto;">
+                <button onclick="verifyPassword()">[ 验证密钥 ]</button>
+                <button onclick="lockVault()">[ 撤退 ]</button>
+            </div>
+        </div>
+
+        <!-- 界面2：加密日记本 -->
+        <div id="diary-content">
+            <textarea id="diary-input" placeholder="// 身份验证通过。请开始记录秘密..."></textarea>
+            <div class="btn-group">
+                <button onclick="saveDiary()">[ 加密保存 ]</button>
+                <button onclick="lockVault()">[ 锁定并伪装 ]</button>
+            </div>
+        </div>
+        
+        <div id="status-msg"></div>
+    </div>
+
+    <script>
+        // --- 1. 核心配置：在这里改密码！ ---
+        const BABY_PASSWORD = "baby520"; // 👈 你可以把这里的 baby520 改成你想要的任何密码
+
+        // --- 代码雨背景逻辑 ---
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        let rainDrops = [];
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            const fontSize = 16;
+            const columns = canvas.width / fontSize;
+            rainDrops = Array(Math.floor(columns)).fill(1);
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@#$%^&*()_+{}[]|;:',./<>?".split("");
+        const fontSize = 16;
+
+        function drawRain() {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#0F0';
+            ctx.font = fontSize + 'px monospace';
+
+            const currentColumns = Math.floor(canvas.width / fontSize);
+            while(rainDrops.length < currentColumns) rainDrops.push(1);
+            while(rainDrops.length > currentColumns) rainDrops.pop();
+
+            for (let i = 0; i < rainDrops.length; i++) {
+                const text = chars[Math.floor(Math.random() * chars.length)];
+                ctx.fillText(text, i * fontSize, rainDrops[i] * fontSize);
+                if (rainDrops[i] * fontSize > canvas.height && Math.random() > 0.975) {
+                    rainDrops[i] = 0;
+                }
+                rainDrops[i]++;
+            }
+        }
+        setInterval(drawRain, 30);
+
+        // --- 2. 触发与验证机制 ---
+        let spaceCount = 0;
+        let lastSpaceTime = 0;
+        const vault = document.getElementById('vault-container');
+        const authGate = document.getElementById('auth-gate');
+        const diaryContent = document.getElementById('diary-content');
+        const passwordField = document.getElementById('password-field');
+        const diaryInput = document.getElementById('diary-input');
+        const statusMsg = document.getElementById('status-msg');
+
+        window.addEventListener('keydown', (e) => {
+            if (document.activeElement === diaryInput || document.activeElement === passwordField) return;
+
+            if (e.code === 'Space') {
+                const currentTime = new Date().getTime();
+                if (currentTime - lastSpaceTime < 500) {
+                    spaceCount++;
+                } else {
+                    spaceCount = 1;
+                }
+                lastSpaceTime = currentTime;
+
+                if (spaceCount === 3) {
+                    openVault();
+                    spaceCount = 0;
+                }
+            }
+        });
+
+        // 支持回车键验证密码
+        passwordField.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') verifyPassword();
+        });
+
+        function openVault() {
+            canvas.classList.add('blur-bg');
+            vault.classList.add('active');
+            authGate.style.display = 'block';
+            diaryContent.style.display = 'none';
+            passwordField.value = "";
+            statusMsg.innerText = ">> 警告：进入受保护区域。";
+            statusMsg.style.color = '#00ff00';
+            setTimeout(() => { passwordField.focus(); }, 100);
+        }
+
+        // 密码验证
+        function verifyPassword() {
+            const input = passwordField.value;
+            if (input === BABY_PASSWORD) {
+                // 密码正确
+                statusMsg.innerText = ">> ACCESS GRANTED (允许访问). 正在解密舱门...";
+                statusMsg.style.color = '#00ff00';
+                
+                setTimeout(() => {
+                    authGate.style.display = 'none';
+                    diaryContent.style.display = 'block';
+                    statusMsg.innerText = "";
+                    
+                    // 加载日记
+                    const encryptedData = localStorage.getItem('secure_diary_v2');
+                    if (encryptedData) {
+                        diaryInput.value = decrypt(encryptedData);
+                    } else {
+                        diaryInput.value = "";
+                    }
+                    diaryInput.focus();
+                }, 1000);
+            } else {
+                // 密码错误效果
+                passwordField.classList.add('auth-error');
+                statusMsg.innerText = ">> ACCESS DENIED (拒绝访问)!! 密钥错误。";
+                statusMsg.style.color = '#ff0000';
+                
+                setTimeout(() => {
+                    passwordField.classList.remove('auth-error');
+                }, 1500);
+            }
+        }
+
+        function lockVault() {
+            canvas.classList.remove('blur-bg');
+            vault.classList.remove('active');
+            passwordField.blur();
+            diaryInput.blur();
+        }
+
+        // --- 3. 加密保存逻辑 ---
+        const KEY = 88; // 换个更高级的密钥
+        function encrypt(text) {
+            let result = "";
+            for (let i = 0; i < text.length; i++) {
+                result += String.fromCharCode(text.charCodeAt(i) ^ KEY);
+            }
+            return btoa(unescape(encodeURIComponent(result)));
+        }
+
+        function decrypt(cipher) {
+            try {
+                let decoded = decodeURIComponent(escape(atob(cipher)));
+                let result = "";
+                for (let i = 0; i < decoded.length; i++) {
+                    result += String.fromCharCode(decoded.charCodeAt(i) ^ KEY);
+                }
+                return result;
+            } catch (e) { return ""; }
+        }
+
+        function saveDiary() {
+            const rawText = diaryInput.value;
+            const encrypted = encrypt(rawText);
+            localStorage.setItem('secure_diary_v2', encrypted);
+            statusMsg.innerText = ">> 数据已碎裂为加密粒子，成功写入底层芯片。";
+            statusMsg.style.color = '#00ff00';
+            setTimeout(() => { statusMsg.innerText = ""; }, 3000);
+        }
+    </script>
+</body>
+</html>
